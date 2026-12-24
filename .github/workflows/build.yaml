@@ -2,8 +2,10 @@ name: "Build Engine"
 on:
   release:
     types: [published]
+  workflow_dispatch:
 jobs:
   build-windows:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: windows-2022  # Pin to 2022 for MSVC 14.3 compatibility
     permissions:
       contents: write # Needed for release upload
@@ -54,6 +56,7 @@ jobs:
           gh release upload ${{ github.ref_name }} Panda3D-*.exe panda3d-*.whl
 
   build-macos:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: macos-14
     permissions:
       contents: write # Needed for release upload
@@ -104,6 +107,7 @@ jobs:
           gh release upload ${{ github.ref_name }} panda3d-*.whl
 
   build-linux:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write # Needed for release upload
@@ -155,6 +159,74 @@ jobs:
             --python-libdir="$pythonLocation/lib"
 
       - name: Upload Binaries
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload ${{ github.ref_name }} panda3d-*.whl
+
+  build-linux-arm64:
+    runs-on: ubuntu-22.04-arm
+    permissions:
+      contents: write # Needed for release upload
+    steps:
+      - name: Checkout files
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update && \
+          sudo apt-get install -y \
+            build-essential \
+            bison \
+            flex \
+            patchelf \
+            pkg-config \
+            libgl1-mesa-dev \
+            libopenal-dev \
+            libasound2-dev \
+            libpulse-dev \
+            libx11-dev \
+            libxrandr-dev \
+            libxcursor-dev \
+            libassimp-dev \
+            libeigen3-dev \
+            libfreetype6-dev \
+            libharfbuzz-dev \
+            libjpeg-dev \
+            libode-dev \
+            libpng-dev \
+            libsquish-dev \
+            libssl-dev \
+            libvorbis-dev
+
+      - name: Build Panda
+        run: |
+          python makepanda/makepanda.py \
+            --wheel \
+            --optimize 3 \
+            --lzma \
+            --threads=4 \
+            --archipelago \
+            --python-incdir="$pythonLocation/include" \
+            --python-libdir="$pythonLocation/lib"
+          ls -lh panda3d-*.whl
+          sha256sum panda3d-*.whl
+
+      - name: Upload Artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: panda3d-linux-arm64
+          path: panda3d-*.whl
+          retention-days: 30
+
+      - name: Upload Binaries
+        if: github.event_name == 'release'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
